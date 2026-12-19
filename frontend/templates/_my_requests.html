@@ -1,0 +1,22 @@
+{% if my_requests %}
+<div class="table-wrap">
+<table>
+  <caption>Заявок: {{ my_requests|length }}</caption>
+  <thead><tr><th scope="col">№</th><th scope="col">Спектакль</th><th scope="col">Дата сеанса</th><th scope="col">Билетов</th><th scope="col">Сумма</th><th scope="col">Оплата</th><th scope="col">Статус</th><th scope="col">Действия</th></tr></thead>
+  <tbody>
+  {% for r in my_requests %}
+    <tr><td data-label="№">{{ r.id }}</td><td data-label="Спектакль">{{ r.title }}</td><td data-label="Дата сеанса">{{ r.starts_at|dt }}</td>
+        <td data-label="Билетов">{{ r.tickets_qty }}</td><td data-label="Сумма">{{ r.total|money }}</td><td data-label="Оплата">{{ PAYMENTS[r.payment] }}</td>
+        <td data-label="Статус"><span class="badge s{{ r.status_id }}">{{ r.status_name }}</span></td>
+        <td data-label="Действия" class="actions">
+          <a class="btn btn-small btn-accent" href="{{ url_for('request_history', req_id=r.id) }}">История</a>
+          {% if r.status_id in cancelable %}
+          <form class="inline" method="post" action="{{ url_for('cancel_request', req_id=r.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-small" type="submit">Отменить</button></form>
+          {% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p>Заявок по заданным условиям нет.</p>{% endif %}

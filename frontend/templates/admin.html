@@ -10,6 +10,8 @@
       <option value="">Все статусы</option>
       {% for s in statuses %}<option value="{{ s.id }}" {% if filters.status == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
     </select></div>
+  <div class="field"><label for="f-from">Сеанс с</label><input id="f-from" name="from" type="date" value="{{ filters['from'] }}"></div>
+  <div class="field"><label for="f-to">Сеанс по</label><input id="f-to" name="to" type="date" value="{{ filters.to }}"></div>
   <div class="actions">
     <button class="btn" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Найти</button>
     <a class="btn btn-accent" href="{{ url_for('admin_panel') }}">Сбросить</a>
@@ -18,7 +20,7 @@
 <div class="table-wrap">
 <table>
   <caption>Найдено заявок: {{ total }}</caption>
-  <thead><tr><th scope="col">№</th><th scope="col">Клиент</th><th scope="col">Спектакль</th><th scope="col">Дата сеанса</th><th scope="col">Билетов</th><th scope="col">Сумма</th><th scope="col">Оплата</th><th scope="col">Статус</th><th scope="col">Изменить статус</th></tr></thead>
+  <thead><tr><th scope="col">№</th><th scope="col">Клиент</th><th scope="col">Спектакль</th><th scope="col">Дата сеанса</th><th scope="col">Билетов</th><th scope="col">Сумма</th><th scope="col">Оплата</th><th scope="col">Статус</th><th scope="col">Изменить статус</th><th scope="col">История</th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr><td data-label="№">{{ r.id }}</td><td data-label="Клиент">{{ r.full_name }} ({{ r.login }})</td><td data-label="Спектакль">{{ r.title }}</td><td data-label="Дата сеанса">{{ r.starts_at|dt }}</td>
@@ -31,8 +33,9 @@
           <select id="st{{ r.id }}" name="status_id">
             {% for s in statuses %}<option value="{{ s.id }}" {% if s.id == r.status_id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
           </select>
-          <button class="btn btn-small" type="submit">OK</button></form></td></tr>
-  {% else %}<tr><td colspan="9">Заявок по заданным условиям нет.</td></tr>
+          <button class="btn btn-small" type="submit">OK</button></form></td>
+        <td data-label="История"><a href="{{ url_for('request_history', req_id=r.id) }}">Открыть</a></td></tr>
+  {% else %}<tr><td colspan="10">Заявок по заданным условиям нет.</td></tr>
   {% endfor %}
   </tbody>
 </table>

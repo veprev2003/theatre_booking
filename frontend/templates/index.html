@@ -22,6 +22,7 @@
     <p>{{ p.genre }} · {{ p.duration_min }} мин · <span class="age">{{ p.age_rating }}</span></p>
     <p><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg> {{ p.starts_at|dt }} · {{ p.hall_name }}</p>
     <p class="price">от {{ p.base_price|money }}</p>
+    <p class="seats {% if p.free_seats|int < 10 %}few{% endif %}">Свободно мест: {{ p.free_seats|int }}</p>
     <a class="btn btn-accent btn-small" href="{{ url_for('dashboard') }}"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg>Оставить заявку</a>
   </li>
   {% endfor %}

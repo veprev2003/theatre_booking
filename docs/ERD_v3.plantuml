@@ -1,0 +1,67 @@
+@startuml
+hide circle
+skinparam linetype ortho
+
+entity users {
+  *id : INT
+  login : VARCHAR(50) <<UQ>>
+  password_hash : VARCHAR(255)
+  full_name : VARCHAR(100)
+  phone : VARCHAR(20)
+  email : VARCHAR(100)
+  role : VARCHAR(10)
+  created_at : DATETIME
+}
+entity requests {
+  *id : INT
+  user_id : INT <<FK>>
+  performance_id : INT <<FK>>
+  status_id : INT <<FK>>
+  tickets_qty : INT
+  payment : VARCHAR(20)
+  created_at : DATETIME
+  updated_at : DATETIME
+  note : VARCHAR(255)
+}
+entity status {
+  *id : INT
+  name : VARCHAR(50) <<UQ>>
+}
+entity performances {
+  *id : INT
+  production_id : INT <<FK>>
+  hall_id : INT <<FK>>
+  starts_at : DATETIME
+  base_price : DECIMAL(10,2)
+}
+entity productions {
+  *id : INT
+  title : VARCHAR(200)
+  genre : VARCHAR(80)
+  duration_min : INT
+  age_rating : VARCHAR(10)
+  description : TEXT
+}
+entity halls {
+  *id : INT
+  name : VARCHAR(100) <<UQ>>
+  capacity : INT
+}
+entity request_log {
+  *id : INT
+  request_id : INT <<FK>>
+  old_status : INT <<FK>>
+  new_status : INT <<FK>>
+  changed_by : INT <<FK>>
+  changed_at : DATETIME
+}
+
+users ||--o{ requests : оформляет
+status ||--o{ requests : имеет статус
+performances ||--o{ requests : на сеанс
+productions ||--o{ performances : показывают
+halls ||--o{ performances : проходит в
+requests ||--o{ request_log : журнал статусов
+status ||--o{ request_log : старый / новый статус
+users ||--o{ request_log : изменил
+@enduml

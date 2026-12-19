@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Заявка №{{ req.id }}{% endblock %}
+{% block content %}
+<h1>Заявка №{{ req.id }}</h1>
+<ul class="details">
+  <li><strong>Спектакль:</strong> {{ req.title }}, {{ req.hall_name }}</li>
+  <li><strong>Сеанс:</strong> {{ req.starts_at|dt }}</li>
+  <li><strong>Билетов:</strong> {{ req.tickets_qty }}, сумма {{ req.total|money }}, оплата: {{ PAYMENTS[req.payment] }}</li>
+  <li><strong>Клиент:</strong> {{ req.full_name }} ({{ req.login }})</li>
+  <li><strong>Статус сейчас:</strong> <span class="badge s{{ req.status_id }}">{{ req.status_name }}</span></li>
+  {% if req.note %}<li><strong>Комментарий:</strong> {{ req.note }}</li>{% endif %}
+</ul>
+<h2>История статусов</h2>
+<div class="table-wrap">
+<table>
+  <caption>Изменений: {{ history|length }}</caption>
+  <thead><tr><th scope="col">Дата и время</th><th scope="col">Было</th><th scope="col">Стало</th><th scope="col">Кто изменил</th></tr></thead>
+  <tbody>
+  {% for h in history %}
+    <tr><td data-label="Дата и время">{{ h.changed_at|dt('%d.%m.%Y %H:%M:%S') }}</td><td data-label="Было">{{ h.old_name or '— (создана)' }}</td>
+        <td data-label="Стало">{{ h.new_name }}</td><td data-label="Кто изменил">{{ h.full_name }} ({{ h.login }})</td></tr>
+  {% else %}<tr><td colspan="4">Записей нет.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p><a class="btn btn-accent" href="{{ url_for('admin_panel' if current_user.role == 'admin' else 'dashboard') }}">← Назад к списку</a></p>
+{% endblock %}

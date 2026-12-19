@@ -1,4 +1,4 @@
-/* Модуль 2: меню, слайдер, уведомления, проверка форм на клиенте */
+/* Модуль 2: меню, слайдер, уведомления, проверка форм. Модуль 3: отправка заявки через API */
 (function () {
   "use strict";
 
@@ -86,6 +86,7 @@
     if (name === "password") { value = input.value; }
     if (name === "full_name") { value = value.replace(/\s+/g, " "); }
     var message = "";
+    if (!input.required && !value) { setError(input, ""); return true; }  /* необязательное поле пусто */
     if (name === "tickets_qty") {
       var n = parseInt(value, 10);
       if (!(n >= 1 && n <= 10)) { message = EMPTY[name]; }
@@ -165,4 +166,47 @@
       if (first) { e.preventDefault(); first.focus(); showToast("Проверьте выделенные поля.", "error"); }
     });
   });
+
+  /* ---------- модуль 3: создание заявки через API без перезагрузки страницы ---------- */
+  var apiForm = document.querySelector("form[data-api]");
+  if (apiForm && window.fetch) {
+    apiForm.addEventListener("submit", function (e) {
+      if (e.defaultPrevented) { return; }  /* ошибки проверки уже показаны */
+      e.preventDefault();
+      var btn = apiForm.querySelector("button[type=submit]"), loader = btn.querySelector(".loader");
+      var data = {};
+      new FormData(apiForm).forEach(function (v, k) { if (k !== "csrf_token") { data[k] = v; } });
+      btn.disabled = true; loader.hidden = false;
+      var token = document.querySelector('meta[name="csrf-token"]').content;
+      fetch(apiForm.dataset.api, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+        body: JSON.stringify(data)
+      })
+        .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+        .then(function (res) {
+          if (!res.ok) {
+            var errors = res.body.errors || {}, first = null;
+            Object.keys(errors).forEach(function (name) {
+              var field = apiForm.elements[name];
+              if (field) { setError(field, errors[name]); first = first || field; }
+            });
+            if (!first) { showToast(res.body.error || "Не удалось создать заявку.", "error"); }
+            else { first.focus(); showToast("Проверьте выделенные поля.", "error"); }
+            return null;
+          }
+          showToast("Заявка №" + res.body.id + " создана.", "success");
+          apiForm.reset();
+          apiForm.querySelectorAll(".valid").forEach(function (el) { el.classList.remove("valid"); });
+          var query = location.search ? "&" + location.search.slice(1) : "";
+          return fetch(apiForm.dataset.list + query).then(function (r) { return r.text(); }).then(function (html) {
+            document.getElementById("req-list").innerHTML = html;
+            var row = document.querySelector("#req-list tbody tr");
+            if (row) { row.classList.add("new"); }
+          });
+        })
+        .catch(function () { showToast("Нет связи с сервером. Попробуйте ещё раз.", "error"); })
+        .then(function () { btn.disabled = false; loader.hidden = true; });
+    });
+  }
 })();

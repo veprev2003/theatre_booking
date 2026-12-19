@@ -1,4 +1,4 @@
-/* Модуль 2: адаптивный дизайн (mobile-first, базовый экран 390×844). Параметры — в docs/ui-guide.md */
+/* Модуль 2: адаптивный дизайн; модуль 3: анимации, загрузчик, история заявок (mobile-first, базовый экран 390×844). Параметры — в docs/ui-guide.md */
 :root {
   --bg: #fff; --fg: #222; --muted: #555; --primary: #7a1f2b; --primary-dark: #5f1822;
   --accent: #c9a227; --on-accent: #2b1d00; --line: #8a8a8a; --soft: #f6eef0;
@@ -104,7 +104,7 @@ td.stack { display: block; text-align: left; }
   .menu a, .menu button { width: auto; }
   .container { padding: 0 2rem 3rem; }
   .cards { grid-template-columns: repeat(2, 1fr); }
-  .filters { grid-template-columns: repeat(3, 1fr); align-items: end; }
+  .filters { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); align-items: end; }
   .toasts { left: auto; width: 22rem; }
   thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
   tr { display: table-row; border: 0; padding: 0; margin: 0; }
@@ -120,3 +120,25 @@ td.stack { display: block; text-align: left; }
   * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 td form.inline select { width: auto; min-width: 10.5rem; margin-bottom: .35rem; }
+
+/* ---------- модуль 3: микроанимации и новые элементы ---------- */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes rowIn { from { background: #fff3c4; } to { background: transparent; } }
+.container { animation: fadeIn .5s ease-out; }
+.toast { animation: fadeIn .4s ease-out; }
+.btn { transition: transform .2s ease, background-color .2s ease; }
+.btn:hover { transform: scale(1.04); }
+.btn:active { transform: scale(.97); }
+.btn[disabled] { opacity: .7; cursor: progress; transform: none; }
+.show { transition: transform .2s ease, box-shadow .2s ease; }
+.show:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0, 0, 0, .18); }
+tr.new { animation: rowIn 2s ease-out; }
+.loader { display: inline-block; width: 1rem; height: 1rem; margin-left: .5rem; border: 3px solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; }
+.loader[hidden] { display: none; }
+.show .seats { font-weight: 600; color: var(--ok); }
+.show .seats.few { color: var(--danger); }
+.details { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .35rem; }
+td.actions { align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+td.actions::before { flex-basis: 100%; }
+@media (min-width: 768px) { td.actions { display: table-cell; } td.actions .btn, td.actions form { margin: 0 .35rem .35rem 0; } }

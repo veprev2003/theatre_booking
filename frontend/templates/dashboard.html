@@ -2,30 +2,29 @@
 {% block title %}Мои заявки{% endblock %}
 {% block content %}
 <h1>Мои заявки</h1>
-{% if my_requests %}
-<div class="table-wrap">
-<table>
-  <caption>Заявки на билеты</caption>
-  <thead><tr><th scope="col">№</th><th scope="col">Спектакль</th><th scope="col">Дата сеанса</th><th scope="col">Билетов</th><th scope="col">Сумма</th><th scope="col">Оплата</th><th scope="col">Статус</th></tr></thead>
-  <tbody>
-  {% for r in my_requests %}
-    <tr><td data-label="№">{{ r.id }}</td><td data-label="Спектакль">{{ r.title }}</td><td data-label="Дата сеанса">{{ r.starts_at|dt }}</td>
-        <td data-label="Билетов">{{ r.tickets_qty }}</td><td data-label="Сумма">{{ r.total|money }}</td><td data-label="Оплата">{{ PAYMENTS[r.payment] }}</td>
-        <td data-label="Статус"><span class="badge s{{ r.status_id }}">{{ r.status_name }}</span></td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-{% else %}<p>Заявок пока нет. Создайте первую ниже.</p>{% endif %}
+<form class="filters" method="get" action="{{ url_for('dashboard') }}">
+  <div class="field"><label for="f-status">Статус</label>
+    <select id="f-status" name="status">
+      <option value="">Все статусы</option>
+      {% for s in statuses %}<option value="{{ s.id }}" {% if filters.status == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="f-from">Сеанс с</label><input id="f-from" name="from" type="date" value="{{ filters['from'] }}"></div>
+  <div class="field"><label for="f-to">Сеанс по</label><input id="f-to" name="to" type="date" value="{{ filters.to }}"></div>
+  <div class="actions">
+    <button class="btn" type="submit">Применить</button>
+    <a class="btn btn-accent" href="{{ url_for('dashboard') }}">Сбросить</a>
+  </div>
+</form>
+<div id="req-list">{% include "_my_requests.html" %}</div>
 
 <h2>Новая заявка</h2>
-<form class="card-form" action="{{ url_for('new_request') }}" method="post" data-validate="full" novalidate>
+<form class="card-form" id="request-form" action="{{ url_for('new_request') }}" method="post" data-validate="full" data-api="{{ url_for('api_add_request') }}" data-list="{{ url_for('dashboard', partial=1) }}" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="field"><label for="performance_id">Спектакль и дата</label>
     <select id="performance_id" name="performance_id" required {% if errors.performance_id %}aria-invalid="true"{% endif %}>
       <option value="">— выберите —</option>
       {% for p in performances %}
-      <option value="{{ p.id }}" {% if values.get('performance_id') == p.id|string %}selected{% endif %}>{{ p.starts_at|dt }} — {{ p.title }} ({{ p.hall_name }}, {{ p.base_price|money }})</option>
+      <option value="{{ p.id }}" {% if values.get('performance_id') == p.id|string %}selected{% endif %}>{{ p.starts_at|dt }} — {{ p.title }} ({{ p.hall_name }}, {{ p.base_price|money }}, мест: {{ p.free_seats|int }})</option>
       {% endfor %}
     </select>
     <p class="error" id="err-performance_id" role="alert">{{ errors.get('performance_id', '') }}</p></div>
@@ -37,6 +36,9 @@
       {% for code, title in PAYMENTS.items() %}<option value="{{ code }}" {% if values.get('payment') == code %}selected{% endif %}>{{ title }}</option>{% endfor %}
     </select>
     <p class="error" id="err-payment" role="alert">{{ errors.get('payment', '') }}</p></div>
-  <button class="btn" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg>Создать заявку</button>
+  <div class="field"><label for="note">Комментарий (необязательно)</label>
+    <input id="note" name="note" maxlength="255" value="{{ values.get('note', '') }}" placeholder="Например: места рядом">
+    <p class="error" id="err-note" role="alert">{{ errors.get('note', '') }}</p></div>
+  <button class="btn" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg>Создать заявку<span class="loader" hidden></span></button>
 </form>
 {% endblock %}

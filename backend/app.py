@@ -1,8 +1,9 @@
-"""Театр: репертуар и билеты. Модуль 2 — адаптивный интерфейс, проверка логина, фильтры админ-панели."""
+"""Театр: репертуар и билеты. Модуль 3 — связь интерфейса с БД: API, история статусов, фильтры."""
 import logging
 import os
+import re
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 from logging.handlers import RotatingFileHandler
 
@@ -17,8 +18,13 @@ from validators import (LOGIN_RE, PAYMENTS, validate_registration,
                         validate_request_form)
 
 PER_PAGE = 10
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+STATUS_NEW, STATUS_CANCELED = 1, 4
+CANCELABLE = (1, 2)  # отменить свою заявку можно, пока она «Новая» или «Подтверждена»
+
 REQUEST_COLUMNS = """
-    SELECT r.id, r.tickets_qty, r.payment, r.status_id, r.created_at,
+    SELECT r.id, r.user_id, r.performance_id, r.tickets_qty, r.payment, r.status_id,
+           r.created_at, r.updated_at, r.note,
            u.full_name, u.login, pr.title, p.starts_at, p.base_price,
            h.name AS hall_name, s.name AS status_name,
            r.tickets_qty * p.base_price AS total
@@ -32,6 +38,9 @@ REQUEST_FROM = """
     JOIN status s ON s.id = r.status_id
 """
 REQUEST_SELECT = REQUEST_COLUMNS + REQUEST_FROM
+# Свободные места = вместимость зала минус билеты в неотменённых заявках.
+FREE_SEATS = ("h.capacity - COALESCE((SELECT SUM(x.tickets_qty) FROM requests x "
+              "WHERE x.performance_id = p.id AND x.status_id <> 4), 0)")
 
 
 def setup_logging():
@@ -52,21 +61,103 @@ def now_str():
 
 
 def upcoming_performances():
-    """Спектакли, которые ещё не начались (для афиши и формы заявки)."""
+    """Спектакли, которые ещё не начались, со свободными местами."""
     return db.query("""
         SELECT p.id, p.starts_at, p.base_price, pr.title, pr.genre, pr.age_rating,
-               pr.duration_min, h.name AS hall_name
+               pr.duration_min, h.name AS hall_name, %s AS free_seats
         FROM performances p
         JOIN productions pr ON pr.id = p.production_id
         JOIN halls h ON h.id = p.hall_id
         WHERE p.starts_at >= ?
-        ORDER BY p.starts_at""", (now_str(),))
+        ORDER BY p.starts_at""" % FREE_SEATS, (now_str(),))
+
+
+def free_seats(performance_id):
+    row = db.query("SELECT %s AS free FROM performances p JOIN halls h ON h.id = p.hall_id "
+                   "WHERE p.id = ?" % FREE_SEATS, (performance_id,), one=True)
+    return int(row["free"]) if row else 0
+
+
+def request_filters(args):
+    """Условия фильтра по статусу (?status=) и дате сеанса (?from=, ?to=)."""
+    where, params = [], []
+    status = args.get("status", "")
+    if status.isdigit():
+        where.append("r.status_id = ?")
+        params.append(int(status))
+    if DATE_RE.match(args.get("from", "")):
+        where.append("p.starts_at >= ?")
+        params.append(args["from"] + " 00:00:00")
+    if DATE_RE.match(args.get("to", "")):
+        where.append("p.starts_at <= ?")
+        params.append(args["to"] + " 23:59:59")
+    return where, params
+
+
+def fetch_requests(where, params, limit=None, offset=0):
+    condition = (" WHERE " + " AND ".join(where)) if where else ""
+    sql = REQUEST_SELECT + condition + " ORDER BY r.created_at DESC, r.id DESC"
+    if limit:
+        return db.query(sql + " LIMIT ? OFFSET ?", list(params) + [limit, offset])
+    return db.query(sql, params)
+
+
+def count_requests(where, params):
+    condition = (" WHERE " + " AND ".join(where)) if where else ""
+    return db.query("SELECT COUNT(*) AS n" + REQUEST_FROM + condition, params, one=True)["n"]
+
+
+def check_new_request(values):
+    """Проверка заявки: формат полей, комментарий и наличие свободных мест."""
+    errors, clean = validate_request_form(
+        values, [p["id"] for p in upcoming_performances()])
+    clean["note"] = values.get("note", "").strip()
+    if len(clean["note"]) > 255:
+        errors["note"] = "Комментарий не длиннее 255 символов."
+    if not errors:
+        free = free_seats(clean["performance_id"])
+        if clean["tickets_qty"] > free:
+            errors["tickets_qty"] = ("Свободно мест: %d." % free) if free else "Мест на этот сеанс нет."
+    return errors, clean
+
+
+def create_request(user_id, clean):
+    """Создаёт заявку и первую запись истории одной транзакцией."""
+    now = now_str()
+    ids = db.run_transaction([
+        ("INSERT INTO requests (user_id, performance_id, status_id, tickets_qty, payment,"
+         " note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)",
+         (user_id, clean["performance_id"], clean["tickets_qty"], clean["payment"],
+          clean["note"] or None, now)),
+        ("INSERT INTO request_log (request_id, old_status, new_status, changed_by, changed_at)"
+         " VALUES (?, NULL, 1, ?, ?)", (db.LAST_ID, user_id, now))])
+    return ids[0]
+
+
+def change_status(req, new_status_id, user_id):
+    """Меняет статус заявки и пишет строку в request_log (одна транзакция)."""
+    now = now_str()
+    db.run_transaction([
+        ("UPDATE requests SET status_id = ?, updated_at = ? WHERE id = ?",
+         (new_status_id, now, req["id"])),
+        ("INSERT INTO request_log (request_id, old_status, new_status, changed_by, changed_at)"
+         " VALUES (?, ?, ?, ?, ?)", (req["id"], req["status_id"], new_status_id, user_id, now))])
+
+
+def request_to_json(r):
+    return {"id": r["id"], "title": r["title"], "starts_at": str(r["starts_at"])[:16],
+            "hall": r["hall_name"], "tickets_qty": r["tickets_qty"], "total": float(r["total"]),
+            "payment": r["payment"], "payment_title": PAYMENTS[r["payment"]],
+            "status_id": r["status_id"], "status": r["status_name"],
+            "note": r["note"], "created_at": str(r["created_at"])[:19]}
 
 
 def login_required(view):
     @wraps(view)
     def wrapper(*args, **kwargs):
         if g.user is None:
+            if request.path.startswith("/api/"):
+                return jsonify(error="Требуется вход в систему."), 401
             flash("Войдите в систему.", "error")
             return redirect(url_for("login"))
         return view(*args, **kwargs)
@@ -88,6 +179,8 @@ def create_app():
                 static_folder=os.path.join(ROOT, "frontend", "static"),
                 template_folder=os.path.join(ROOT, "frontend", "templates"))
     app.config.from_object(Config)
+    # Кэширование: браузер хранит CSS/JS/картинки 7 дней (заголовок Cache-Control).
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = timedelta(days=7)
     setup_logging()
     app.teardown_appcontext(db.close_db)
 
@@ -188,10 +281,13 @@ def create_app():
 
     # ---------- кабинет пользователя ----------
     def render_dashboard(errors=None, values=None):
-        my_requests = db.query(REQUEST_SELECT + " WHERE r.user_id = ?"
-                               " ORDER BY r.created_at DESC, r.id DESC", (g.user["id"],))
-        return render_template("dashboard.html", my_requests=my_requests,
-                               performances=upcoming_performances(),
+        filters = {k: request.args.get(k, "") for k in ("status", "from", "to")}
+        where, params = request_filters(request.args)
+        my_requests = fetch_requests(["r.user_id = ?"] + where, [g.user["id"]] + params)
+        template = "_my_requests.html" if request.args.get("partial") else "dashboard.html"
+        return render_template(template, my_requests=my_requests, filters=filters,
+                               statuses=db.query("SELECT id, name FROM status ORDER BY id"),
+                               performances=upcoming_performances(), cancelable=CANCELABLE,
                                errors=errors or {}, values=values or {})
 
     @app.route("/dashboard")
@@ -205,36 +301,78 @@ def create_app():
         if request.method == "GET":
             return redirect(url_for("dashboard"))
         values = request.form.to_dict()
-        errors, clean = validate_request_form(
-            values, [p["id"] for p in upcoming_performances()])
+        errors, clean = check_new_request(values)
         if errors:
             return render_dashboard(errors, values)
-        db.execute("INSERT INTO requests (user_id, performance_id, status_id, tickets_qty,"
-                   " payment, created_at) VALUES (?, ?, 1, ?, ?, ?)",
-                   (g.user["id"], clean["performance_id"], clean["tickets_qty"],
-                    clean["payment"], now_str()))
+        create_request(g.user["id"], clean)
         flash("Заявка создана со статусом «Новая».", "success")
         return redirect(url_for("dashboard"))
+
+    @app.post("/requests/<int:req_id>/cancel")
+    @login_required
+    def cancel_request(req_id):
+        req = db.query("SELECT id, user_id, status_id FROM requests WHERE id = ?", (req_id,), one=True)
+        if req is None or req["user_id"] != g.user["id"]:
+            abort(404)
+        if req["status_id"] not in CANCELABLE:
+            flash("Эту заявку уже нельзя отменить.", "error")
+        else:
+            change_status(req, STATUS_CANCELED, g.user["id"])
+            flash("Заявка №%d отменена." % req_id, "success")
+        return redirect(url_for("dashboard"))
+
+    @app.route("/requests/<int:req_id>")
+    @login_required
+    def request_history(req_id):
+        """История смены статусов заявки (владелец или администратор)."""
+        req = db.query(REQUEST_SELECT + " WHERE r.id = ?", (req_id,), one=True)
+        if req is None or (g.user["role"] != "admin" and req["user_id"] != g.user["id"]):
+            abort(404)
+        history = db.query("""
+            SELECT l.changed_at, os.name AS old_name, ns.name AS new_name, u.login, u.full_name
+            FROM request_log l
+            LEFT JOIN status os ON os.id = l.old_status
+            JOIN status ns ON ns.id = l.new_status
+            JOIN users u ON u.id = l.changed_by
+            WHERE l.request_id = ?
+            ORDER BY l.changed_at, l.id""", (req_id,))
+        return render_template("history.html", req=req, history=history)
+
+    # ---------- API ----------
+    @app.get("/api/requests")
+    @login_required
+    def api_list_requests():
+        """Заявки текущего пользователя (администратор видит все). Фильтры: status, from, to."""
+        where, params = request_filters(request.args)
+        if g.user["role"] != "admin":
+            where, params = ["r.user_id = ?"] + where, [g.user["id"]] + params
+        items = [request_to_json(r) for r in fetch_requests(where, params, limit=100)]
+        return jsonify(count=len(items), items=items)
+
+    @app.post("/api/requests")
+    @login_required
+    def api_add_request():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error="Ожидается JSON."), 400
+        errors, clean = check_new_request({k: str(v) for k, v in data.items()})
+        if errors:
+            return jsonify(status="error", errors=errors), 400
+        return jsonify(status="created", id=create_request(g.user["id"], clean)), 201
 
     # ---------- панель администратора ----------
     @app.route("/admin")
     @admin_required
     def admin_panel():
-        filters = {"q": request.args.get("q", "").strip()[:100],
-                   "status": request.args.get("status", "")}
-        where, params = [], []
+        filters = {k: request.args.get(k, "").strip()[:100] for k in ("q", "status", "from", "to")}
+        where, params = request_filters(request.args)
         if filters["q"]:
             where.append("(u.full_name LIKE ? OR u.login LIKE ? OR pr.title LIKE ?)")
             params += ["%" + filters["q"] + "%"] * 3
-        if filters["status"].isdigit():
-            where.append("r.status_id = ?")
-            params.append(int(filters["status"]))
-        condition = (" WHERE " + " AND ".join(where)) if where else ""
-        total = db.query("SELECT COUNT(*) AS n" + REQUEST_FROM + condition, params, one=True)["n"]
+        total = count_requests(where, params)
         pages = max(1, -(-total // PER_PAGE))
         page = min(max(request.args.get("page", 1, type=int), 1), pages)
-        rows = db.query(REQUEST_SELECT + condition + " ORDER BY r.created_at DESC, r.id DESC"
-                        " LIMIT ? OFFSET ?", params + [PER_PAGE, (page - 1) * PER_PAGE])
+        rows = fetch_requests(where, params, PER_PAGE, (page - 1) * PER_PAGE)
         statuses = db.query("SELECT id, name FROM status ORDER BY id")
 
         def page_url(number):
@@ -250,13 +388,16 @@ def create_app():
     def set_status(req_id):
         status = db.query("SELECT id, name FROM status WHERE id = ?",
                           (request.form.get("status_id", type=int),), one=True)
-        if status is None or db.query("SELECT id FROM requests WHERE id = ?",
-                                      (req_id,), one=True) is None:
+        req = db.query("SELECT id, status_id FROM requests WHERE id = ?", (req_id,), one=True)
+        if status is None or req is None:
             abort(400)
-        db.execute("UPDATE requests SET status_id = ? WHERE id = ?", (status["id"], req_id))
-        logging.getLogger("admin_actions").info(
-            "admin=%s request=%s new_status=%s", g.user["login"], req_id, status["name"])
-        flash("Статус заявки №%d: «%s»." % (req_id, status["name"]), "success")
+        if req["status_id"] == status["id"]:
+            flash("У заявки №%d уже статус «%s»." % (req_id, status["name"]), "info")
+        else:
+            change_status(req, status["id"], g.user["id"])
+            logging.getLogger("admin_actions").info(
+                "admin=%s request=%s new_status=%s", g.user["login"], req_id, status["name"])
+            flash("Статус заявки №%d: «%s»." % (req_id, status["name"]), "success")
         back = request.form.get("back", "")
         if back.startswith("/admin") and not back.startswith("//"):
             return redirect(back)
@@ -271,6 +412,8 @@ def create_app():
             if code == 500:  # ошибки сервера записываются в logs/errors.log
                 get_error_logger().error("Ошибка на %s %s", request.method, request.path,
                                          exc_info=getattr(e, "original_exception", None) or e)
+            if request.path.startswith("/api/"):
+                return jsonify(error=text), code
             return render_template("error.html", code=code, text=text), code
         app.register_error_handler(code, handler)
 

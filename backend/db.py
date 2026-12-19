@@ -76,11 +76,15 @@ def execute(sql, params=()):
     return run_transaction([(sql, params)])[0]
 
 
+LAST_ID = object()  # в параметрах запроса заменяется на id предыдущей вставки
+
+
 def run_transaction(statements):
-    """Выполняет несколько запросов как одну транзакцию."""
+    """Выполняет несколько запросов как одну транзакцию (всё или ничего)."""
     conn, kind, ids = get_conn(), _kind(), []
     try:
         for sql, params in statements:
+            params = tuple(ids[-1] if p is LAST_ID else p for p in params)
             cur = conn.cursor()
             cur.execute(_sql(sql, kind), params)
             ids.append(cur.lastrowid)
