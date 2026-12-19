@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Театр: репертуар и билеты</h1>
-<p>Каркас проекта запущен, база данных подключена. Пользователей в базе: {{ users }}.</p>
-<p>Дальше по плану модуля 1: схема БД, регистрация, вход, заявки и панель администратора.</p>
+<h1>Афиша</h1>
+{% if performances %}
+<div class="table-wrap">
+<table>
+  <caption>Ближайшие спектакли</caption>
+  <thead><tr><th>Дата и время</th><th>Спектакль</th><th>Жанр</th><th>Зал</th><th>Возраст</th><th>Цена от</th></tr></thead>
+  <tbody>
+  {% for p in performances %}
+    <tr><td>{{ p.starts_at|dt }}</td><td>{{ p.title }}</td><td>{{ p.genre }}</td><td>{{ p.hall_name }}</td><td>{{ p.age_rating }}</td><td>{{ p.base_price|money }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p>Ближайших спектаклей пока нет.</p>{% endif %}
+{% if not current_user %}<p><a href="{{ url_for('register') }}">Зарегистрируйтесь</a>, чтобы оставить заявку на билеты.</p>{% endif %}
 {% endblock %}

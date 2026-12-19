@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Вход{% endblock %}
+{% block content %}
+<h1>Вход</h1>
+<form method="post" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div class="field"><label for="login">Логин</label>
+    <input id="login" name="login" value="{{ values.get('login', '') }}" autocomplete="username" required></div>
+  <div class="field"><label for="password">Пароль</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <button type="submit">Войти</button>
+</form>
+<p>Нет аккаунта? <a href="{{ url_for('register') }}">Регистрация</a></p>
+{% endblock %}

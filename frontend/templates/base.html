@@ -3,11 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Главная{% endblock %} — Театр</title>
+  <title>{% block title %}Афиша{% endblock %} — Театр</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-  <header class="top"><a class="brand" href="{{ url_for('index') }}">Театр: репертуар и билеты</a></header>
+  <header class="top">
+    <a class="brand" href="{{ url_for('index') }}">Театр: репертуар и билеты</a>
+    <nav aria-label="Главное меню">
+      <a href="{{ url_for('index') }}">Афиша</a>
+      {% if current_user %}
+        <a href="{{ url_for('dashboard') }}">Мои заявки</a>
+        {% if current_user.role == 'admin' %}<a href="{{ url_for('admin_panel') }}">Админ-панель</a>{% endif %}
+        <form method="post" action="{{ url_for('logout') }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit">Выйти ({{ current_user.login }})</button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('login') }}">Вход</a>
+        <a href="{{ url_for('register') }}">Регистрация</a>
+      {% endif %}
+    </nav>
+  </header>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<p class="flash {{ category }}" role="status">{{ message }}</p>{% endfor %}
+  {% endwith %}
   <main class="container">{% block content %}{% endblock %}</main>
 </body>
 </html>
