@@ -1,0 +1,25 @@
+/* Модуль 1: базовое оформление (дизайн дорабатывается в модуле 2) */
+:root { --fg: #111; --accent: #7a1f2b; --line: #767676; --ok: #14532d; --danger: #9b1c1c; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 1rem/1.5 system-ui, "Segoe UI", Arial, sans-serif; color: var(--fg); }
+a { color: var(--accent); }
+.top { background: var(--accent); color: #fff; padding: .75rem 1rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; }
+.top a { color: #fff; }
+.brand { font-weight: 700; text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.container { max-width: 1100px; margin: 0 auto; padding: 1rem; }
+.flash { max-width: 1100px; margin: .75rem auto 0; padding: .6rem .9rem; border: 2px solid var(--line); border-radius: 6px; }
+.flash.success { border-color: var(--ok); } .flash.error { border-color: var(--danger); }
+.field { display: flex; flex-direction: column; gap: .25rem; margin-bottom: 1rem; max-width: 34rem; }
+input, select, button { font: inherit; padding: .45rem; border: 2px solid var(--line); border-radius: 4px; }
+button { background: var(--accent); border-color: var(--accent); color: #fff; cursor: pointer; }
+form.inline { display: inline; }
+.error { color: var(--danger); margin: .25rem 0 0; font-weight: 600; }
+small { color: #444; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+caption { text-align: left; font-weight: 700; padding: .5rem 0; }
+th, td { border: 1px solid var(--line); padding: .45rem .6rem; text-align: left; vertical-align: top; }
+th { background: #f1e6e8; }
+.badge { padding: .1rem .5rem; border-radius: 1rem; border: 1px solid var(--line); white-space: nowrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

@@ -1,0 +1,14 @@
+.venv/
+mariadb/
+mariadb_tmp/
+mariadb.zip
+instance/
+logs/
+.env
+__pycache__/
+*.pyc
+theatre.db
+ADDRESS.txt
+ip.tmp
+start_log.txt
+site_log.txt
