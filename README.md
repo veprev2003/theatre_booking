@@ -58,3 +58,5 @@ frontend/   templates/ (страницы), static/ (CSS)
 sql/        schema.sql, seed.sql
 docs/       ER-диаграмма
 ```
+
+Статус: старт модуля 2 — модуль 1 готов, добавлен план работ `docs/module2_plan.md` и исходные картинки для слайдера `docs/originals/`.
