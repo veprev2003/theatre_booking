@@ -69,3 +69,5 @@ tools/      optimize_images.py (JPEG → WebP)
 sql/        schema.sql, seed.sql
 docs/       ER-диаграмма, ui-guide.md, optimization.md/png, originals/ (исходные картинки)
 ```
+
+Статус: старт модуля 3 — модули 1 и 2 готовы, добавлен план работ `docs/module3_plan.md`.
