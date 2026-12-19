@@ -2,14 +2,16 @@
 {% block title %}Вход{% endblock %}
 {% block content %}
 <h1>Вход</h1>
-<form method="post" novalidate>
+<form class="card-form" method="post" data-validate="required" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <p class="error" role="alert">{{ error or '' }}</p>
   <div class="field"><label for="login">Логин</label>
-    <input id="login" name="login" value="{{ values.get('login', '') }}" autocomplete="username" required></div>
+    <input id="login" name="login" value="{{ values.get('login', '') }}" autocomplete="username" required>
+    <p class="error" id="err-login" role="alert"></p></div>
   <div class="field"><label for="password">Пароль</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required></div>
-  <button type="submit">Войти</button>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p class="error" id="err-password" role="alert"></p></div>
+  <button class="btn" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-login"/></svg>Войти</button>
+  <p class="form-links">Нет аккаунта? <a href="{{ url_for('register') }}">Регистрация</a></p>
 </form>
-<p>Нет аккаунта? <a href="{{ url_for('register') }}">Регистрация</a></p>
 {% endblock %}

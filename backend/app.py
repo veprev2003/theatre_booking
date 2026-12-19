@@ -1,4 +1,4 @@
-"""Театр: репертуар и билеты. Модуль 1 — MVP: регистрация → вход → заявки → админ-панель."""
+"""Театр: репертуар и билеты. Модуль 2 — адаптивный интерфейс, проверка логина, фильтры админ-панели."""
 import logging
 import os
 import secrets
@@ -6,20 +6,24 @@ from datetime import datetime
 from functools import wraps
 from logging.handlers import RotatingFileHandler
 
-from flask import (Flask, abort, flash, g, redirect, render_template, request,
-                   session, url_for)
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
+                   request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
 from applog import get_error_logger
 from config import ROOT, Config
-from validators import PAYMENTS, validate_registration, validate_request_form
+from validators import (LOGIN_RE, PAYMENTS, validate_registration,
+                        validate_request_form)
 
-REQUEST_SELECT = """
+PER_PAGE = 10
+REQUEST_COLUMNS = """
     SELECT r.id, r.tickets_qty, r.payment, r.status_id, r.created_at,
            u.full_name, u.login, pr.title, p.starts_at, p.base_price,
            h.name AS hall_name, s.name AS status_name,
            r.tickets_qty * p.base_price AS total
+"""
+REQUEST_FROM = """
     FROM requests r
     JOIN users u ON u.id = r.user_id
     JOIN performances p ON p.id = r.performance_id
@@ -27,6 +31,7 @@ REQUEST_SELECT = """
     JOIN halls h ON h.id = p.hall_id
     JOIN status s ON s.id = r.status_id
 """
+REQUEST_SELECT = REQUEST_COLUMNS + REQUEST_FROM
 
 
 def setup_logging():
@@ -170,6 +175,17 @@ def create_app():
         flash("Вы вышли из системы.", "info")
         return redirect(url_for("index"))
 
+    @app.route("/api/check-login")
+    def check_login():
+        """Проверка логина при регистрации: формат и уникальность."""
+        login_value = request.args.get("login", "").strip()
+        if not LOGIN_RE.match(login_value):
+            return jsonify(login=login_value, available=False,
+                           message="Логин: только латиница и цифры, не короче 6 символов.")
+        taken = db.query("SELECT id FROM users WHERE login = ?", (login_value,), one=True)
+        return jsonify(login=login_value, available=taken is None,
+                       message="Этот логин уже занят." if taken else "")
+
     # ---------- кабинет пользователя ----------
     def render_dashboard(errors=None, values=None):
         my_requests = db.query(REQUEST_SELECT + " WHERE r.user_id = ?"
@@ -204,9 +220,30 @@ def create_app():
     @app.route("/admin")
     @admin_required
     def admin_panel():
-        rows = db.query(REQUEST_SELECT + " ORDER BY r.created_at DESC, r.id DESC")
+        filters = {"q": request.args.get("q", "").strip()[:100],
+                   "status": request.args.get("status", "")}
+        where, params = [], []
+        if filters["q"]:
+            where.append("(u.full_name LIKE ? OR u.login LIKE ? OR pr.title LIKE ?)")
+            params += ["%" + filters["q"] + "%"] * 3
+        if filters["status"].isdigit():
+            where.append("r.status_id = ?")
+            params.append(int(filters["status"]))
+        condition = (" WHERE " + " AND ".join(where)) if where else ""
+        total = db.query("SELECT COUNT(*) AS n" + REQUEST_FROM + condition, params, one=True)["n"]
+        pages = max(1, -(-total // PER_PAGE))
+        page = min(max(request.args.get("page", 1, type=int), 1), pages)
+        rows = db.query(REQUEST_SELECT + condition + " ORDER BY r.created_at DESC, r.id DESC"
+                        " LIMIT ? OFFSET ?", params + [PER_PAGE, (page - 1) * PER_PAGE])
         statuses = db.query("SELECT id, name FROM status ORDER BY id")
-        return render_template("admin.html", rows=rows, statuses=statuses)
+
+        def page_url(number):
+            args = {k: v for k, v in filters.items() if v}
+            return url_for("admin_panel", page=number, **args)
+
+        return render_template("admin.html", rows=rows, statuses=statuses, filters=filters,
+                               total=total, page=page, pages=pages, page_url=page_url,
+                               back_url=page_url(page))
 
     @app.post("/admin/set-status/<int:req_id>")
     @admin_required
@@ -220,6 +257,9 @@ def create_app():
         logging.getLogger("admin_actions").info(
             "admin=%s request=%s new_status=%s", g.user["login"], req_id, status["name"])
         flash("Статус заявки №%d: «%s»." % (req_id, status["name"]), "success")
+        back = request.form.get("back", "")
+        if back.startswith("/admin") and not back.startswith("//"):
+            return redirect(back)
         return redirect(url_for("admin_panel"))
 
     # ---------- страницы ошибок ----------

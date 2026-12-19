@@ -1,18 +1,30 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Афиша</h1>
+<h1>Афиша театра</h1>
+<section class="slider" aria-roledescription="карусель" aria-label="Новости театра">
+  <div class="slides">
+    <figure class="slide"><img src="{{ url_for('static', filename='img/slider1.webp') }}" width="1200" height="675" alt="Красный занавес и свет прожектора на сцене"><figcaption>Новый сезон открыт</figcaption></figure>
+    <figure class="slide"><img src="{{ url_for('static', filename='img/slider2.webp') }}" width="1200" height="675" alt="Золотые театральные маски комедии и трагедии" loading="lazy"><figcaption>Комедии и драмы</figcaption></figure>
+    <figure class="slide"><img src="{{ url_for('static', filename='img/slider3.webp') }}" width="1200" height="675" alt="Зрительный зал с рядами красных кресел" loading="lazy"><figcaption>Три зала на выбор</figcaption></figure>
+    <figure class="slide"><img src="{{ url_for('static', filename='img/slider4.webp') }}" width="1200" height="675" alt="Золотой театральный билет со звездой" loading="lazy"><figcaption>Заявка на билеты онлайн</figcaption></figure>
+  </div>
+  <button class="slider-btn prev" type="button" aria-label="Предыдущий слайд">‹</button>
+  <button class="slider-btn next" type="button" aria-label="Следующий слайд">›</button>
+  <div class="slider-bar"><button class="pause" type="button" aria-pressed="false">Пауза</button></div>
+</section>
+
+<h2>Ближайшие спектакли</h2>
 {% if performances %}
-<div class="table-wrap">
-<table>
-  <caption>Ближайшие спектакли</caption>
-  <thead><tr><th>Дата и время</th><th>Спектакль</th><th>Жанр</th><th>Зал</th><th>Возраст</th><th>Цена от</th></tr></thead>
-  <tbody>
+<ul class="cards">
   {% for p in performances %}
-    <tr><td>{{ p.starts_at|dt }}</td><td>{{ p.title }}</td><td>{{ p.genre }}</td><td>{{ p.hall_name }}</td><td>{{ p.age_rating }}</td><td>{{ p.base_price|money }}</td></tr>
+  <li class="show">
+    <h3>{{ p.title }}</h3>
+    <p>{{ p.genre }} · {{ p.duration_min }} мин · <span class="age">{{ p.age_rating }}</span></p>
+    <p><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg> {{ p.starts_at|dt }} · {{ p.hall_name }}</p>
+    <p class="price">от {{ p.base_price|money }}</p>
+    <a class="btn btn-accent btn-small" href="{{ url_for('dashboard') }}"><svg class="icon" aria-hidden="true"><use href="#i-ticket"/></svg>Оставить заявку</a>
+  </li>
   {% endfor %}
-  </tbody>
-</table>
-</div>
+</ul>
 {% else %}<p>Ближайших спектаклей пока нет.</p>{% endif %}
-{% if not current_user %}<p><a href="{{ url_for('register') }}">Зарегистрируйтесь</a>, чтобы оставить заявку на билеты.</p>{% endif %}
 {% endblock %}
